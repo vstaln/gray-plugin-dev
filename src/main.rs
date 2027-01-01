@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
+use plugin_dev::maker;
+
 mod check;
 mod dev;
 
@@ -23,10 +25,11 @@ fn manifest() -> Value {
         "display_name": "Plugin Dev",
         "version": env!("CARGO_PKG_VERSION"),
         "protocol": "1.1",
-        "commands": ["/create", "/plugin-dev"],
+        "commands": ["/create", "/plugin-dev", "/maker"],
         "command_descriptions": {
             "/create": "build a working plugin from a plain-English description",
-            "/plugin-dev": "build and check a plugin"
+            "/plugin-dev": "build and check a plugin",
+            "/maker": "build and publish a Rust plugin"
         },
         "subcommands": ["plugin-dev"],
         "tools": [
@@ -460,7 +463,7 @@ fn run_cli(argv: &[String]) -> Result<String, String> {
         }
         Some("status") | None => Ok("plugin-dev alive. /create <what it does>, /plugin-dev new <name> [--lang python|shell], /plugin-dev check <dir>".into()),
         Some("help") | Some("--help") | Some("-h") => Ok(
-            "plugin-dev — build plugins from a description or scaffold+check them\n  /create <description>\n  new <name> [--lang python|shell] [--dir PATH]\n  check <dir>".into()),
+            "plugin-dev — build plugins from a description or scaffold+check them\n  /create <description>\n  new <name> [--lang python|shell] [--dir PATH]\n  check <dir>\n  maker <new|check|build|release|publish>   build and publish a Rust plugin".into()),
         Some(other) => Err(format!("unknown verb {other:?}")),
     }
 }
@@ -486,6 +489,8 @@ fn sidecar() -> std::io::Result<()> {
                         &v["params"]["args"],
                     );
                     json!({"id": id, "result": {"content": content, "is_error": is_error}})
+                } else if method == "command/run" && v["params"]["name"] == "/maker" {
+                    json!({"id": id, "result": maker::slash(&v["params"])})
                 } else if method == "command/run" {
                     json!({"id": id, "result": run_command(
                         v["params"]["name"].as_str().unwrap_or(""),
@@ -528,6 +533,17 @@ fn main() {
                 let dir = args.get(1).expect("usage: plugin-dev check <dir>");
                 std::process::exit(check::run(dir));
             }
+            if let Some("maker") = args.first().map(String::as_str) {
+                let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+                match maker::dispatch(&args[1..], &cwd) {
+                    Ok(report) => println!("{report}"),
+                    Err(e) => {
+                        eprintln!("error: {e:#}");
+                        std::process::exit(1);
+                    }
+                }
+                return;
+            }
             match run_cli(&args) {
                 Ok(t) => println!("{t}"),
                 Err(e) => {
@@ -536,5 +552,22 @@ fn main() {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_maker_is_reachable_from_the_chat() {
+        let commands = manifest()["commands"].clone();
+        assert!(commands.as_array().unwrap().contains(&json!("/maker")));
+        let help = maker::slash(&json!({"argv": []}));
+        let help = help["text"].as_str().unwrap();
+        for verb in ["new", "check", "build", "release", "publish"] {
+            assert!(help.contains(verb), "{help}");
+        }
+        assert!(!help.contains("gray account"));
     }
 }

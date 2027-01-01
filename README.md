@@ -55,6 +55,30 @@ becomes callable as tools and slash commands after `/restart` — until then
 | `/plugin-dev new <name> [--lang python\|shell] [--dir PATH] [--description TEXT]` | Stamps a script sidecar (default `--lang rust`: `Cargo.toml`, `src/main.rs`, `src/lib.rs`, `README.md`, `LICENSE`, release workflow producing the tarball+sha256 shape the index expects). |
 | `/plugin-dev check <dir>` | `cargo build` when the dir has a `Cargo.toml`, then `gray plugin check`. |
 
+## Build and publish
+
+`/maker` takes a Rust plugin from an empty folder to the store. It used to be
+part of the account plugin.
+
+```sh
+gray plugin-dev maker new <name> [--dir D] [--description TEXT] [--no-repo]
+gray plugin-dev maker check
+gray plugin-dev maker build [--remote HOST]
+gray plugin-dev maker release
+gray plugin-dev maker publish [--remote HOST] [--dir PATH]
+```
+
+`new` scaffolds `~/grayplugins/gray-<name>` and, without `--no-repo`, its
+GitHub repo. The rest act on the plugin in the current folder. `publish` is the
+whole pipeline: ask the store whether you may, check, adopt an existing release
+or build one, submit, confirm. It needs a login, from `gray account login`.
+
+In the chat, `/maker new weather` runs at once. The other steps take minutes, so
+`/maker publish` asks the agent to run the step in a shell.
+
+`gray plugin-dev maker new` and `/plugin-dev new` stamp different skeletons:
+the maker's is the one `publish` can ship.
+
 ## The stamped contract
 
 Generated plugins implement the full sidecar protocol out of the box:
